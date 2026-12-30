@@ -1,3 +1,5 @@
+#part 1, downloading csv files to find exactly which files we want to
+#download through their labels.
 import requests
 from pathlib import Path
 
@@ -29,6 +31,7 @@ for filename in files:
 
         print(f"Downloaded {filename}")
 
+#part 2, what is the label for duck?
 import csv
 
 with open("annotations/oidv7-class-descriptions.csv") as file:
@@ -40,6 +43,7 @@ with open("annotations/oidv7-class-descriptions.csv") as file:
             print(duck_id)
             break
 
+#part 3, find how many duck id and no duck id there are.
 duck_ids = []
 no_duck_ids = []
 
@@ -56,3 +60,55 @@ with open("annotations/oidv7-train-annotations-human-imagelabels.csv") as file:
 
 print("Ducks:", len(duck_ids))
 print("No ducks:", len(no_duck_ids))
+
+#part 4, take 1k examples of each duck and no_duck randomly. these will be 
+#our data set for training. 
+import random
+
+random.seed(42)
+
+train_duck_ids = random.sample(sorted(set(duck_ids)), 1000)
+train_no_duck_ids = random.sample(sorted(set(no_duck_ids)), 1000)
+
+#part 5, download these ids and place them into our dataset
+def download_images(image_ids, split, label, limit=1000):
+    folder = Path(f"dataset/{split}/{label}")
+    folder.mkdir(parents=True, exist_ok=True)
+
+    count = 0
+
+    with requests.Session() as session:
+        for image_id in image_ids:
+            if count >= limit:
+                break
+
+            path = folder / f"{image_id}.jpg"
+
+            if not path.exists():
+                url = f"https://open-images-dataset.s3.amazonaws.com/{split}/{image_id}.jpg"
+
+                response = session.get(url, timeout=30)
+
+                if response.status_code in (403, 404):
+                    continue
+
+                response.raise_for_status()
+                path.write_bytes(response.content)
+
+            count += 1
+
+            if count % 100 == 0:
+                print(f"{label}: {count}/{limit}")
+
+    print(f"Finished {split}/{label}: {count} images")
+
+duck_candidates = train_duck_ids + sorted(
+    set(duck_ids) - set(train_duck_ids)
+)
+
+no_duck_candidates = train_no_duck_ids + sorted(
+    set(no_duck_ids) - set(train_no_duck_ids)
+)
+
+download_images(duck_candidates, "train", "duck")
+download_images(no_duck_candidates, "train", "no_duck")
